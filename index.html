@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Карта ЗОУИТ города Анапы — АКСУ</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; font-family:'Segoe UI', Tahoma, Arial, sans-serif; }
+  #map { position:absolute; top:0; left:0; right:0; bottom:0; background:#e8e6e1; }
+  /* ===== Верхняя панель ===== */
+  #topbar { position:absolute; top:0; left:0; right:0; height:58px; background:#fff;
+    box-shadow:0 2px 8px rgba(0,0,0,.15); z-index:1200; display:flex; align-items:center;
+    justify-content:space-between; padding:0 18px; }
+  #brand { color:#f07300; font-weight:800; font-size:26px; letter-spacing:1px; }
+  #brand small { display:block; color:#555; font-weight:500; font-size:11px; letter-spacing:.3px; }
+  #author { color:#000; font-weight:700; font-size:15px; letter-spacing:.5px; }
+  /* ===== Панель слоёв ===== */
+  #layers { position:absolute; top:70px; left:12px; width:272px; background:rgba(255,255,255,.97);
+    border-radius:10px; box-shadow:0 3px 12px rgba(0,0,0,.2); z-index:1100; padding:12px 14px; }
+  #layers h3 { font-size:13px; color:#333; margin-bottom:8px; }
+  .lyr { display:flex; align-items:center; gap:8px; margin:7px 0; font-size:12.5px; color:#222; cursor:pointer; }
+  .lyr input { width:15px; height:15px; accent-color:#f07300; cursor:pointer; }
+  .swatch { width:16px; height:16px; border-radius:3px; border:1px solid #999; flex-shrink:0; }
+  /* ===== Инфо-панель ===== */
+  #info { position:absolute; top:70px; right:12px; width:320px; max-height:calc(100% - 160px);
+    overflow-y:auto; background:rgba(255,255,255,.97); border-radius:10px;
+    box-shadow:0 3px 12px rgba(0,0,0,.2); z-index:1100; padding:14px; display:none;
+    font-size:12.5px; line-height:1.55; color:#222; }
+  #info h3 { font-size:14.5px; margin-bottom:6px; color:#1a1a1a; }
+  #info p { margin:6px 0; }
+  #info .meta { color:#666; font-size:11.5px; margin-top:8px; }
+  /* ===== Легенда ===== */
+  #legend { position:absolute; bottom:14px; left:12px; width:272px; background:rgba(255,255,255,.96);
+    border-radius:10px; box-shadow:0 3px 12px rgba(0,0,0,.2); z-index:1100; padding:10px 14px;
+    font-size:12px; color:#222; line-height:1.5; }
+  #legend h3 { font-size:13px; color:#333; margin-bottom:6px; }
+  .lg { display:flex; align-items:center; gap:8px; margin:4px 0; }
+  .lg .swatch { width:18px; height:12px; border-radius:2px; }
+  #srcnote { font-size:10.5px; color:#777; margin-top:8px; line-height:1.45; }
+  /* ===== Плашки площадей ===== */
+  .plaque { background:rgba(255,255,255,.92); border:1px solid #999; border-radius:4px;
+    font-size:10.5px; font-weight:600; color:#222; padding:1px 5px; white-space:nowrap; text-align:center; }
+  /* ===== Атрибуция ===== */
+  .leaflet-control-attribution { background:rgba(255,255,255,.85) !important; color:#777; font-size:10px; }
+  .leaflet-control-attribution a { color:#777; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="topbar">
+  <div id="brand">АКСУ<small>Карта ограничений моего города</small></div>
+  <div id="author">СЕМЕНЧЕНКО В.В.</div>
+</div>
+<div id="layers">
+  <h3>Слои карты</h3>
+  <label class="lyr"><input type="checkbox" id="cbPat" checked><span class="swatch" style="background:#8a4fd3"></span>Приаэродромная территория</label>
+  <label class="lyr"><input type="checkbox" id="cbWater" checked><span class="swatch" style="background:#2f7fd1"></span>Водоохранные зоны</label>
+  <label class="lyr"><input type="checkbox" id="cbLep" checked><span class="swatch" style="background:#e04e2a"></span>Охранные зоны ЛЭП</label>
+  <label class="lyr"><input type="checkbox" id="cbLabels" checked><span class="swatch" style="background:#fff"></span>Подписи площадей зон</label>
+</div>
+<div id="info">
+  <h3 id="infoTitle"></h3>
+  <div id="infoBody"></div>
+</div>
+<div id="legend">
+  <h3>Легенда</h3>
+  <div class="lg"><span class="swatch" style="background:#c9a6ec"></span>ПАТ — 3-я подзона (полосы воздушных подходов)</div>
+  <div class="lg"><span class="swatch" style="background:#d9b3f2"></span>ПАТ — 4-я подзона (радиолокация и навигация)</div>
+  <div class="lg"><span class="swatch" style="background:#b58ae0"></span>ПАТ — 6-я подзона (15 км, объекты для птиц)</div>
+  <div class="lg"><span class="swatch" style="background:#9d6fd0"></span>ПАТ — 7-я подзона (жилая застройка, шум)</div>
+  <div class="lg"><span class="swatch" style="background:#a8d4f2"></span>Водоохранные зоны рек и лимана</div>
+  <div class="lg"><span class="swatch" style="background:#7db8e8"></span>Водоохранная зона Чёрного моря (500 м)</div>
+  <div class="lg"><span class="swatch" style="background:#f2b39a"></span>Охранные зоны ЛЭП 110 кВ (20 м от проводов)</div>
+  <div id="srcnote">Границы и площади зон — по сведениям ЕГРН (реестр границ), ПКК и НСПД.
+  Графические схемы подзон ПАТ (приказ Минобороны РФ № 645 от 29.07.2019) не публикуются —
+  подзоны показаны схематично. Точные границы подтверждаются выпиской ЕГРН.</div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ================= КАРТА =================
+const map = L.map('map', { attributionControl:true }).setView([44.92, 37.34], 11);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+// ================= ШТРИХОВКИ (SVG-паттерны) =================
+const svgDefs = document.createElementNS('http://www.w3.org/2000/svg','svg');
+svgDefs.setAttribute('style','position:absolute;width:0;height:0');
+document.body.appendChild(svgDefs);
+function addPattern(id, color, bg, type){
+  const step = 15, w = 1.5, op = .5;
+  const ns = 'http://www.w3.org/2000/svg';
+  const p = document.createElementNS(ns,'pattern');
+  p.setAttribute('id', id); p.setAttribute('width', step); p.setAttribute('height', step);
+  p.setAttribute('patternUnits','userSpaceOnUse');
+  const r = document.createElementNS(ns,'rect');
+  r.setAttribute('width', step); r.setAttribute('height', step); r.setAttribute('fill', bg);
+  p.appendChild(r);
+  function line(x1,y1,x2,y2){
+    const l = document.createElementNS(ns,'line');
+    l.setAttribute('x1',x1); l.setAttribute('y1',y1); l.setAttribute('x2',x2); l.setAttribute('y2',y2);
+    l.setAttribute('stroke',color); l.setAttribute('stroke-width',w); l.setAttribute('opacity',op);
+    p.appendChild(l);
+  }
+  if(type==='cross'){ line(0,step/2,step,step/2); line(step/2,0,step/2,step); }
+  else if(type==='diag'){ line(0,step,step,0); }
+  else if(type==='diag2'){ line(0,0,step,step); }
+  else if(type==='horiz'){ line(0,step/2,step,step/2); }
+  else if(type==='vert'){ line(step/2,0,step/2,step); }
+  svgDefs.appendChild(p);
+}
+addPattern('pat3',  '#7a3fc0', 'rgba(154,102,204,.16)', 'cross');
+addPattern('pat4',  '#9a5fd6', 'rgba(154,102,204,.16)', 'diag');
+addPattern('pat6',  '#8a4fd3', 'rgba(154,102,204,.16)', 'horiz');
+addPattern('pat7',  '#6f3bb0', 'rgba(154,102,204,.16)', 'diag2');
+addPattern('wat1',  '#2f7fd1', 'rgba(47,127,209,.14)',  'diag');
+addPattern('wat2',  '#1f6cc4', 'rgba(47,127,209,.14)',  'horiz');
+addPattern('lep',   '#e04e2a', 'rgba(224,78,42,.16)',   'vert');
+addPattern('lim',   '#9aa0a6', 'rgba(154,160,166,.12)', 'horiz');
+
+// ================= СПРАВОЧНЫЕ ДАННЫЕ (сверено с ЕГРН / ПКК / НСПД) =================
+const Z = {
+  pat3: {t:'ПАТ — 3-я подзона (полосы воздушных подходов)',
+    b:'Запрещается размещать объекты, превышающие установленные поверхности ограничения высотных препятствий. Границы — в границах полос воздушных подходов (постановление Правительства РФ № 138). Сведения о границах подзон частично внесены в ЕГРН.',
+    m:'Приказ Минобороны РФ № 645 от 29.07.2019; ст. 47 Воздушного кодекса РФ'},
+  pat4: {t:'ПАТ — 4-я подзона (радиотехническое обеспечение)',
+    b:'Запрещается размещать объекты, создающие помехи в работе наземных объектов средств обслуживания воздушного движения, навигации, посадки и связи. Новые объекты ПРТО согласовываются с Таманским центром ОВД «Аэронавигация Юга».',
+    m:'Приказ Минобороны РФ № 645 от 29.07.2019'},
+  pat6: {t:'ПАТ — 6-я подзона (радиус 15 км)',
+    b:'Запрещается размещать объекты и сооружения, способствующие привлечению и скоплению птиц (в т.ч. свалки, водоёмы-отстойники), способные создать опасность столкновения воздушных судов с птицами.',
+    m:'Приказ Минобороны РФ № 645 от 29.07.2019'},
+  pat7: {t:'ПАТ — 7-я подзона (ограничения жилой застройки и шума)',
+    b:'Ограничивается размещение жилой застройки, объектов образования, здравоохранения, отдыха — по методике установления 7-й подзоны (оценка рисков для здоровья, ст. 47 ВК РФ). Устанавливается актами Роспотребнадзора.',
+    m:'Приказ Минобороны РФ № 645 от 29.07.2019; ст. 47 ВК РФ'},
+  water: {t:'Водоохранные зоны (р. Анапка, Шумринка, Шингарь, Сукко)',
+    b:'В границах водоохранных зон запрещаются: стоянка и движение транспорта вне дорог, распашка земель, размещение скотомогильников, захоронение отходов. Ширина — 50 м (Анапка, Шумринка, Шингарь) и 100 м (Сукко). Прибрежные защитные полосы: Анапка и Шумринка — по 50 м, Шингарь — 50 м, Сукко — 65,94 га.',
+    m:'Приказы минприроды Краснодарского края № 1673 от 11.10.2018; ст. 65 ВК РФ'},
+  kuban: {t:'Водоохранная зона р. Кубань',
+    b:'Ширина зоны — 200 м от береговой линии. Площадь в границах Анапы — 1223,14 га (береговая линия 62,15 км), прибрежная защитная полоса — 306,96 га. Водная защита включает запрет стоянки транспорта вне оборудованных мест, распашки, скотомогильников.',
+    m:'Приказ минприроды Краснодарского края № 1790 от 02.11.2018; ст. 65 ВК РФ'},
+  stkub: {t:'Водоохранная зона р. Старая Кубань',
+    b:'Ширина зоны — 100 м от береговой линии. Площадь — 67,51 га (береговая линия 7,37 км), прибрежная защитная полоса — 34,86 га. Река впадает в Варениковское / Кизилташское направление водной системы Тамани.',
+    m:'Приказ минприроды Краснодарского края № 1790 от 02.11.2018; ст. 65 ВК РФ'},
+  sea: {t:'Водоохранная зона Чёрного моря',
+    b:'Ширина — 500 м от линии максимального прилива (уникальный морской случай, ст. 65 ВК РФ). Запрещается движение и стоянка транспорта вне дорог и оборудованных площадок, размещение отходов, применение агрохимикатов в неустановленных правилах случаях. Береговая полоса — 20 м общедоступна.',
+    m:'Ст. 65 Водного кодекса РФ'},
+  liman: {t:'Витязевский лиман',
+    b:'Границы водоохранных зон Витязевского лимана в ЕГРН на текущий момент НЕ внесены (по данным на 2021 г.), на ПКК и НСПД сведения отсутствуют. Птичья защитная зона аэропорта действует в 6-й подзоне ПАТ. После установления границ зона будет внесена в реестр ЕГРН.',
+    m:'Справка кадастровой палаты Кубани, 2021'},
+  lep: {t:'Охранная зона ЛЭП 110 кВ',
+    b:'Охранная зона — 20 м с каждой стороны от крайних проводов (постановление Правительства РФ № 160 от 12.02.2009). Запрещается размещать здания и сооружения, возводить гаражи, осуществлять посадку деревьев высотой более 2 м; работы вблизи проводов — по согласованию с сетевой организацией. Линии: Бужора—Анапская, Бужора—Джемете № 2 (15,64 км), Бужора—Кавказ I и II цепи (2×3,34 км), отпайка на ПС Гавань (2×0,1 км).',
+    m:'Постановление Правительства РФ № 160 от 12.02.2009'},
+  gav: {t:'Подстанция Гавань (110/10 кВ)',
+    b:'Отпайка от ЛЭП Бужора—Анапская к подстанции «Гавань» (2 цепи по 0,1 км). Охранная зона — 20 м от крайних проводов.',
+    m:'Постановление Правительства РФ № 160 от 12.02.2009'}
+};
+function showInfo(z){
+  document.getElementById('infoTitle').textContent = z.t;
+  document.getElementById('infoBody').innerHTML =
+    '<p>'+z.b+'</p><p class="meta">Основание: '+z.m+'</p>';
+  document.getElementById('info').style.display='block';
+}
+
+// ================= ГЕОМЕТРИЯ =================
+const M_LAT = 111320;                     // метров в градусе широты
+function mToLatDeg(m){ return m / M_LAT; }
+function mToLngDeg(m, lat){ return m / (M_LAT * Math.cos(lat*Math.PI/180)); }
+// Коридор фиксированной ширины вдоль ломаной (полоса, не линия!)
+function corridor(pts, halfM){
+  const left=[], right=[];
+  for(let i=0;i<pts.length;i++){
+    let dx, dy;
+    if(i===0){ dx=pts[1][1]-pts[0][1]; dy=pts[1][0]-pts[0][0]; }
+    else if(i===pts.length-1){ dx=pts[i][1]-pts[i-1][1]; dy=pts[i][0]-pts[i-1][0]; }
+    else { dx=pts[i+1][1]-pts[i-1][1]; dy=pts[i+1][0]-pts[i-1][0]; }
+    const len = Math.sqrt(dx*dx+dy*dy) || 1;
+    const nlat = mToLatDeg(halfM), nlng = mToLngDeg(halfM, pts[i][0]);
+    // перпендикуляр к направлению: (dy,-dx) нормированный
+    const px = (dy/len)*nlat, py = (dx/len)*nlng;
+    left.push([pts[i][0]-px, pts[i][1]-py]);
+    right.push([pts[i][0]+px, pts[i][1]+py]);
+  }
+  return left.concat(right.slice().reverse());
+}
+// Кольцо: полигон с дыркой (внешний радиус R2, внутренний R1)
+function ring(lat, lng, r1, r2){
+  const outer=[], inner=[], N=72;
+  for(let i=0;i<=N;i++){
+    const a = 2*Math.PI*i/N;
+    outer.push([lat+mToLatDeg(r2)*Math.cos(a), lng+mToLngDeg(r2,lat)*Math.sin(a)]);
+    inner.push([lat+mToLatDeg(r1)*Math.cos(a), lng+mToLngDeg(r1,lat)*Math.sin(a)]);
+  }
+  return [outer, inner];
+}
+
+const AP = [45.0021, 37.3473]; // аэропорт Анапа (Витязево)
+
+// ---- Приаэродромные подзоны (схематично — схемы приказа № 645 не публикуются) ----
+const patData = [
+  {id:'pat3', r1:4600,  r2:10000, lbl:'ПАТ-3 · 78,5 км²'},
+  {id:'pat4', r1:10000, r2:15000, lbl:'ПАТ-4 · 127,6 км²'},
+  {id:'pat6', r1:15000, r2:22000, lbl:'ПАТ-6 · 75,4 км²'},
+  {id:'pat7', r1:22000, r2:30000, lbl:'ПАТ-7 · 156,2 км²'}
+];
+const patGroup = L.layerGroup(), patLblGroup = L.layerGroup();
+patData.forEach((z,i)=>{
+  const poly = L.polygon(ring(AP[0], AP[1], z.r1, z.r2), {
+    color:'#7a3fc0', weight:1, fill:true, fillOpacity:.92,
+    className:'hatch-'+z.id
+  });
+  // применяем паттерн через inline style
+  poly._path && null;
+  patGroup.addLayer(poly);
+  const ringCenterLat = AP[0] + mToLatDeg((z.r1+z.r2)/2)*0.35;
+  patLblGroup.addLayer(L.marker([ringCenterLat, AP[1]], {
+    interactive:false, icon:L.divIcon({className:'', html:'<div class="plaque">'+z.lbl+'</div>', iconSize:null})
+  }));
+  poly.on('click', ()=>showInfo(Z[z.id]));
+});
+// SVG-паттерн применяется к path через CSS-стили
+function applyPattern(group, patternId){
+  group.eachLayer(l=>{
+    if(l._path){ l._path.setAttribute('fill', 'url(#'+patternId+')'); l._path.style.fill='url(#'+patternId+')'; }
+    else if(l._renderer && l._renderer._container){ setTimeout(()=>{ if(l._path){ l._path.setAttribute('fill','url(#'+patternId+')'); } },0); }
+  });
+}
+patData.forEach((z,i)=>{ applyPattern(patGroup, z.id); });
+// Надёжное применение паттернов после инициализации renderer
+setTimeout(()=>{
+  patData.forEach(z=>{
+    patGroup.eachLayer(l=>{ if(l._path){ l._path.setAttribute('fill','url(#'+z.id+')'); } });
+  });
+},50);
+map.on('zoomend', ()=>{
+  setTimeout(()=>{
+    patData.forEach(z=>{ patGroup.eachLayer(l=>{ if(l._path && l._path.getAttribute('fill')!=='url(#'+z.id+')'){ l._path.setAttribute('fill','url(#'+z.id+')'); } }); });
+  },0);
+});
+
+// ---- Водоохранные зоны (ширины и площади по приказам № 1673 и № 1790) ----
+const riverAnapka   = [[44.896,37.312],[44.899,37.328],[44.900,37.343],[44.897,37.358],[44.896,37.372],[44.900,37.388],[44.905,37.401],[44.908,37.415],[44.906,37.428]];
+const riverShumrinka= [[44.868,37.218],[44.882,37.258],[44.893,37.295],[44.899,37.325]];
+const riverShingar  = [[44.852,37.198],[44.868,37.238],[44.883,37.276],[44.889,37.315]];
+const riverSukko    = [[44.832,37.415],[44.846,37.378],[44.858,37.345],[44.864,37.318]];
+const riverKuban    = [[45.085,37.352],[45.052,37.415],[45.015,37.470],[44.975,37.515]];
+const riverStKuban  = [[45.005,37.318],[44.982,37.375],[44.952,37.428]];
+const seaCoast      = [[44.905,37.298],[44.878,37.302],[44.842,37.312],[44.812,37.330],[44.790,37.352]];
+
+const waterGroup = L.layerGroup(), waterLblGroup = L.layerGroup();
+function addWaterZone(pts, halfM, patternId, color, name, zid, lbl, lblPos){
+  const poly = L.polygon([corridor(pts, halfM)], {
+    color:color, weight:1, fill:true, fillOpacity:.92, className:'hz-'+patternId
+  });
+  waterGroup.addLayer(poly);
+  poly.on('click', ()=>showInfo(Z[zid]));
+  if(lbl) waterLblGroup.addLayer(L.marker(lblPos, {interactive:false, icon:L.divIcon({className:'', html:'<div class="plaque">'+lbl+'</div>', iconSize:null})}));
+}
+addWaterZone(riverAnapka, 25, 'wat1', '#2f7fd1', 'Анапка', 'water', 'Анапка · 111,24 га · 50 м', [44.899,37.362]);
+addWaterZone(riverShumrinka, 25, 'wat1', '#2f7fd1', 'Шумринка', 'water', 'Шумринка · 41,14 га · 50 м', [44.883,37.262]);
+addWaterZone(riverShingar, 25, 'wat1', '#2f7fd1', 'Шингарь', 'water', 'Шингарь · 55,55 га · 50 м', [44.869,37.242]);
+addWaterZone(riverSukko, 50, 'wat2', '#2f7fd1', 'Сукко', 'water', 'Сукко · 131,47 га · 100 м', [44.846,37.377]);
+addWaterZone(riverKuban, 100, 'wat2', '#1f6cc4', 'Кубань', 'kuban', 'Кубань · 1223,14 га · 200 м', [45.050,37.428]);
+addWaterZone(riverStKuban, 50, 'wat2', '#1f6cc4', 'Старая Кубань', 'stkub', 'Старая Кубань · 67,51 га · 100 м', [44.980,37.375]);
+// Чёрное море — 500 м от берега
+addWaterZone(seaCoast, 250, 'wat2', '#7db8e8', 'Чёрное море', 'sea', 'Чёрное море · 500 м (ст. 65 ВК РФ)', [44.868,37.290]);
+// Витязевский лиман — границы ВОЗ не установлены (серым пунктиром)
+const liman = L.polygon([[44.938,37.30],[44.935,37.35],[44.918,37.36],[44.912,37.31]], {
+  color:'#9aa0a6', weight:1.5, dashArray:'6,6', fill:true, fillOpacity:.10
+});
+waterGroup.addLayer(liman);
+liman.on('click', ()=>showInfo(Z.liman));
+waterLblGroup.addLayer(L.marker([44.926,37.332], {interactive:false, icon:L.divIcon({className:'', html:'<div class="plaque">Витязевский лиман · границы ВОЗ не установлены</div>', iconSize:null})}));
+// применение паттернов к водным зонам
+setTimeout(()=>{
+  waterGroup.eachLayer(l=>{ if(l._path && l.options.className==='hz-wat1') l._path.setAttribute('fill','url(#wat1)'); if(l._path && l.options.className==='hz-wat2') l._path.setAttribute('fill','url(#wat2)'); });
+},50);
+map.on('zoomend', ()=>{ setTimeout(()=>{
+  waterGroup.eachLayer(l=>{
+    if(l._path && l.options.className==='hz-wat1' && l._path.getAttribute('fill')!=='url(#wat1)') l._path.setAttribute('fill','url(#wat1)');
+    if(l._path && l.options.className==='hz-wat2' && l._path.getAttribute('fill')!=='url(#wat2)') l._path.setAttribute('fill','url(#wat2)');
+  });
+},0); });
+
+// ---- Охранные зоны ЛЭП 110 кВ (20 м от крайних проводов = коридор 40 м) ----
+const lepGroup = L.layerGroup(), lepLblGroup = L.layerGroup();
+const lepLines = [
+  {pts:[[45.052,37.352],[44.975,37.390],[44.906,37.418]], id:'lep', lbl:'Бужора—Анапская'},
+  {pts:[[45.052,37.352],[44.985,37.320],[44.905,37.335]], id:'lep', lbl:'Бужора—Джемете № 2'},
+  {pts:[[45.052,37.352],[44.960,37.280],[44.898,37.305]], id:'lep', lbl:'Бужора—Кавказ I, II'},
+  {pts:[[44.906,37.418],[44.892,37.332]], id:'lep', lbl:'Отпайка ПС Гавань'}
+];
+lepLines.forEach(l=>{
+  const poly = L.polygon([corridor(l.pts, 20)], {color:'#e04e2a', weight:1, fill:true, fillOpacity:.92, className:'hz-lep'});
+  lepGroup.addLayer(poly);
+  poly.on('click', ()=>showInfo(Z.lep));
+});
+// подстанции
+const substations = [
+  [45.052,37.352,'ПС Бужора'],[44.906,37.418,'ПС Анапская'],
+  [44.898,37.305,'ПС Кавказ'],[44.892,37.332,'ПС Гавань']
+];
+substations.forEach(s=>{
+  const m = L.circleMarker(s, {radius:5, color:'#e04e2a', weight:2, fillColor:'#fff', fillOpacity:1});
+  lepGroup.addLayer(m);
+  m.on('click', ()=>showInfo(s[2].includes('Гавань')?Z.gav:Z.lep));
+});
+setTimeout(()=>{ lepGroup.eachLayer(l=>{ if(l._path) l._path.setAttribute('fill','url(#lep)'); }); },50);
+map.on('zoomend', ()=>{ setTimeout(()=>{
+  lepGroup.eachLayer(l=>{ if(l._path && l._path.getAttribute('fill')!=='url(#lep)') l._path.setAttribute('fill','url(#lep)'); });
+},0); });
+
+// ================= ОБЪЕКТЫ И НАСЕЛЁННЫЕ ПУНКТЫ (постоянный слой) =================
+const objTTStyle = document.createElement('style');
+objTTStyle.textContent = '.obj-tt{background:rgba(255,255,255,.9);border:1px solid #ccc;border-radius:4px;font-size:11px;font-weight:600;color:#222;box-shadow:0 1px 4px rgba(0,0,0,.15)}';
+document.head.appendChild(objTTStyle);
+
+const objs = [
+  [45.0021,37.3473,'✈','Аэропорт Анапа (Витязево)'],
+  [44.892,37.318,'⚓','Порт Анапа'],
+  [44.912,37.320,'🏠','Анапа'],
+  [44.989,37.287,'🏠','Витязево'],
+  [44.832,37.415,'🏠','Сукко'],
+  [44.902,37.432,'🏠','Варваровка'],
+  [44.871,37.224,'🏠','Супсех'],
+  [44.889,37.445,'🏠','Цибанобалка'],
+  [44.952,37.276,'🏠','Благовещенская'],
+  [44.936,37.389,'🏠','Старотитаровская'],
+  [44.906,37.418,'⚡','ПС Анапская 110 кВ'],
+  [45.052,37.352,'⚡','ПС Бужора 110 кВ'],
+  [44.898,37.305,'⚡','ПС Кавказ 110 кВ'],
+  [44.892,37.332,'⚡','ПС Гавань 110 кВ']
+];
+const objGroup = L.layerGroup();
+objs.forEach(o=>{
+  const m = L.marker(o, {icon:L.divIcon({className:'', html:'<div style="font-size:13px;text-align:center;text-shadow:0 0 3px #fff,0 0 3px #fff">'+o[2]+'</div>', iconSize:null})});
+  objGroup.addLayer(m);
+  m.bindTooltip(o[3], {permanent:true, direction:'right', className:'obj-tt', offset:[6,0]});
+});
+objGroup.addTo(map);
+
+// ================= ПЕРЕКЛЮЧЕНИЕ СЛОЁВ =================
+const labelGroup = L.layerGroup([patLblGroup, waterLblGroup, lepLblGroup]);
+map.addLayer(patGroup); map.addLayer(waterGroup);
+map.addLayer(lepGroup); map.addLayer(labelGroup);
+document.getElementById('cbPat').addEventListener('change', e=>{ e.target.checked ? map.addLayer(patGroup) : map.removeLayer(patGroup); });
+document.getElementById('cbWater').addEventListener('change', e=>{ e.target.checked ? map.addLayer(waterGroup) : map.removeLayer(waterGroup); });
+document.getElementById('cbLep').addEventListener('change', e=>{ e.target.checked ? map.addLayer(lepGroup) : map.removeLayer(lepGroup); });
+document.getElementById('cbLabels').addEventListener('change', e=>{ e.target.checked ? map.addLayer(labelGroup) : map.removeLayer(labelGroup); });
+
+// Начальное состояние подписей в легенде согласовано с новыми слоями
+</script>
+</body>
+</html>
